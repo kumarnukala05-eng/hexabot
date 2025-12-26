@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Hexapod Controller</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 15px;
+      color: white;
+    }
+    .container { background: rgba(255,255,255,0.12); backdrop-filter: blur(15px); border-radius: 25px; padding: 25px; max-width: 450px; width: 100%; box-shadow: 0 8px 40px rgba(0,0,0,0.4); }
+    h1 { text-align: center; margin-bottom: 20px; font-size: 26px; text-shadow: 2px 2px 4px rgba(0,0,0,0.3); }
+    .status { text-align: center; padding: 12px; border-radius: 12px; margin-bottom: 20px; font-weight: bold; font-size: 14px; }
+    .connected { background: #28a745; }
+    .disconnected { background: #dc3545; }
+    .bluetooth { background: #007bff; }
+    .controls { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 20px 0; }
+    .btn { background: rgba(255,255,255,0.25); border: 2px solid rgba(255,255,255,0.5); color: white; padding: 18px; font-size: 22px; border-radius: 15px; cursor: pointer; transition: all 0.2s; font-weight: bold; user-select: none; -webkit-tap-highlight-color: transparent; }
+    .btn:active { transform: scale(0.92); background: rgba(255,255,255,0.4); }
+    .btn-stop { background: #dc3545; border-color: #c82333; }
+    .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 15px 0; }
+    .slider-box { margin: 15px 0; padding: 15px; background: rgba(0,0,0,0.15); border-radius: 12px; }
+    .slider-header { display: flex; justify-content: space-between; margin-bottom: 10px; font-weight: 600; font-size: 15px; }
+    .slider { width: 100%; height: 10px; border-radius: 5px; background: rgba(255,255,255,0.3); outline: none; -webkit-appearance: none; }
+    .slider::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 22px; border-radius: 50%; background: white; cursor: pointer; }
+    .mode-btn { width: 100%; background: rgba(255,255,255,0.2); border: 2px solid rgba(255,255,255,0.4); color: white; padding: 14px; border-radius: 12px; cursor: pointer; font-weight: 600; margin-top: 10px; font-size: 15px; }
+    .mode-btn:active { transform: scale(0.97); background: rgba(255,255,255,0.3); }
+    .panel { display: none; margin-top: 20px; padding: 20px; background: rgba(0,0,0,0.2); border-radius: 15px; max-height: 400px; overflow-y: auto; }
+    .panel h3 { margin-bottom: 15px; font-size: 18px; }
+    .servo-item { margin: 12px 0; padding: 12px; background: rgba(255,255,255,0.1); border-radius: 10px; }
+    .servo-label { display: flex; justify-content: space-between; margin-bottom: 8px; font-size: 14px; font-weight: 600; }
+    #video-stream { width: 100%; border-radius: 12px; margin-top: 15px; }
+    .btn-save { background: #28a745 !important; border-color: #218838 !important; }
+    .btn-reset { background: #dc3545 !important; border-color: #c82333 !important; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>🕷️ Hexapod Controller</h1>
+    <div id="status" class="status disconnected">⚠️ Disconnected</div>
+    
+    <div class="controls">
+      <div></div>
+      <button class="btn" ontouchstart="send('FORWARD')" ontouchend="send('STOP')" onmousedown="send('FORWARD')" onmouseup="send('STOP')">↑</button>
+      <div></div>
+      <button class="btn" ontouchstart="send('LEFT')" ontouchend="send('STOP')" onmousedown="send('LEFT')" onmouseup="send('STOP')">←</button>
+      <button class="btn btn-stop" onclick="send('STOP')">■</button>
+      <button class="btn" ontouchstart="send('RIGHT')" ontouchend="send('STOP')" onmousedown="send('RIGHT')" onmouseup="send('STOP')">→</button>
+      <div></div>
+      <button class="btn" ontouchstart="send('BACKWARD')" ontouchend="send('STOP')" onmousedown="send('BACKWARD')" onmouseup="send('STOP')">↓</button>
+      <div></div>
+    </div>
+    
+    <div class="two-col">
+      <button class="btn" ontouchstart="send('TURN_LEFT')" ontouchend="send('STOP')">⤺ Turn L</button>
+      <button class="btn" ontouchstart="send('TURN_RIGHT')" ontouchend="send('STOP')">⤻ Turn R</button>
+    </div>
+    
+    <div class="two-col">
+      <button class="btn" ontouchstart="send('ROTATE_CCW')" ontouchend="send('STOP')">↺ Spin L</button>
+      <button class="btn" ontouchstart="send('ROTATE_CW')" ontouchend="send('STOP')">↻ Spin R</button>
+    </div>
+    
+    <div class="slider-box">
+      <div class="slider-header"><span>⚡ Speed</span><span id="speed-val">5</span></div>
+      <input type="range" min="1" max="10" value="5" class="slider" oninput="updateSpeed(this.value)">
+    </div>
+    
+    <div class="slider-box">
+      <div class="slider-header"><span>📏 Height</span><span id="height-val">60</span></div>
+      <input type="range" min="30" max="100" value="60" class="slider" oninput="updateHeight(this.value)">
+    </div>
+    
+    <button class="mode-btn" onclick="toggleCalibration()">⚙️ Calibration Mode</button>
+    <button class="mode-btn" onclick="toggleCamera()">📷 Camera Feed</button>
+    <button class="mode-btn" onclick="switchBluetooth()">📡 Bluetooth Mode</button>
+    
+    <div id="calib-panel" class="panel">
+      <h3>⚙️ Servo Calibration</h3>
+      <div id="servo-list"></div>
+      <button class="mode-btn btn-save" onclick="saveCalib()">💾 Save to EEPROM</button>
+      <button class="mode-btn btn-reset" onclick="resetCalib()">🔄 Reset All</button>
+    </div>
+    
+    <div id="cam-panel" class="panel">
+      <h3>📷 ESP32 Camera Feed</h3>
+      <img id="video-stream" src="" alt="Loading...">
+    </div>
+  </div>
+
+  <script>
+    let ws = null;
+    let btMode = false;
+    let servos = new Array(18).fill(0);
+    
+    function connectWS() {
+      try {
+        ws = new WebSocket('ws://192.168.4.1/ws');
+        ws.onopen = () => {
+          document.getElementById('status').className = 'status connected';
+          document.getElementById('status').textContent = '✅ Connected';
+        };
+        ws.onclose = () => {
+          document.getElementById('status').className = 'status disconnected';
+          document.getElementById('status').textContent = '⚠️ Reconnecting...';
+          setTimeout(connectWS, 3000);
+        };
+      } catch(e) { console.error(e); }
+    }
+    
+    function send(cmd) {
+      if (btMode && typeof AndroidBluetooth !== 'undefined') {
+        AndroidBluetooth.sendBluetoothCommand(cmd);
+      } else if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(cmd);
+      }
+      console.log('📤', cmd);
+    }
+    
+    function updateSpeed(v) {
+      document.getElementById('speed-val').textContent = v;
+      send(`SPEED:${v}`);
+    }
+    
+    function updateHeight(v) {
+      document.getElementById('height-val').textContent = v;
+      send(`HEIGHT:${v}`);
+    }
+    
+    function toggleCalibration() {
+      const panel = document.getElementById('calib-panel');
+      const isOpen = panel.style.display === 'block';
+      panel.style.display = isOpen ? 'none' : 'block';
+      if (!isOpen) buildCalibUI();
+    }
+    
+    function buildCalibUI() {
+      const list = document.getElementById('servo-list');
+      list.innerHTML = '';
+      const legs = ['FR', 'MR', 'RR', 'FL', 'ML', 'RL'];
+      const joints = ['Coxa', 'Femur', 'Tibia'];
+      
+      for (let i = 0; i < 18; i++) {
+        const div = document.createElement('div');
+        div.className = 'servo-item';
+        div.innerHTML = `
+          <div class="servo-label">
+            <span>${legs[Math.floor(i/3)]} ${joints[i%3]}</span>
+            <span id="sv-${i}">90°</span>
+          </div>
+          <input type="range" min="0" max="180" value="90" class="slider" oninput="updateServo(${i}, this.value)">
+        `;
+        list.appendChild(div);
+      }
+    }
+    
+    function updateServo(i, v) {
+      document.getElementById(`sv-${i}`).textContent = v + '°';
+      servos[i] = parseInt(v) - 90;
+      send(`CAL:${i}:${v}`);
+    }
+    
+    function saveCalib() {
+      send(`SAVE_CAL:${servos.join(',')}`);
+      localStorage.setItem('hexapod_calib', servos.join(','));
+      alert('✅ Saved!');
+    }
+    
+    function resetCalib() {
+      servos = new Array(18).fill(0);
+      send('RESET_CAL');
+      buildCalibUI();
+    }
+    
+    function toggleCamera() {
+      const panel = document.getElementById('cam-panel');
+      const isOpen = panel.style.display === 'block';
+      panel.style.display = isOpen ? 'none' : 'block';
+      document.getElementById('video-stream').src = isOpen ? '' : 'http://192.168.4.1:81/stream';
+    }
+    
+    function switchBluetooth() {
+      if (typeof AndroidBluetooth !== 'undefined' && AndroidBluetooth.isBluetoothAvailable()) {
+        if (AndroidBluetooth.connectBluetooth('98:DA:60:XX:XX:XX')) {
+          btMode = true;
+          document.getElementById('status').className = 'status bluetooth';
+          document.getElementById('status').textContent = '📡 Bluetooth';
+        }
+      } else {
+        alert('⚠️ Bluetooth only in APK');
+      }
+    }
+    
+    connectWS();
+  </script>
+</body>
+</html>
